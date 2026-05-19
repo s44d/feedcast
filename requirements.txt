@@ -1,0 +1,10 @@
+langgraph
+langchain-ollama
+langchain-core
+typing-extensions
+feedparser
+newspaper3k
+lxml[html_clean]
+httpx
+soundfile
+kokoro-onnx
