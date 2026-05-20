@@ -6,7 +6,7 @@ from langgraph.graph.message import add_messages
 from langchain_ollama import ChatOllama
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import tool
-from fetch import fetch_hn_articles
+from fetch import fetch_all_feeds, load_feeds_config
 from summarize import summarize
 from tts import generate_podcast
 
@@ -17,10 +17,10 @@ class AgentState(TypedDict):
     total_articles: int
 
 @tool
-def fetch_hn(max_articles: int = 3) -> str:
-    """Fetch top articles from Hacker News."""
-    articles = fetch_hn_articles(max_articles=max_articles)
-    return json.dumps([{"title": a["title"], "text": a["text"]} for a in articles])
+def fetch_feeds(max_per_feed: int = 3) -> str:
+    """Fetch top articles from all configured RSS feeds."""
+    articles = fetch_all_feeds(max_per_feed=max_per_feed)
+    return json.dumps([{"title": a["title"], "text": a["text"], "feed": a["feed"]} for a in articles])
 
 # Stub: dispatched manually in tool_node, not invoked via the @tool decorator path
 @tool
@@ -28,7 +28,7 @@ def summarize_article() -> str:
     """Summarize the next fetched article."""
     ...
 
-tools = [fetch_hn, summarize_article]
+tools = [fetch_feeds, summarize_article]
 
 model = ChatOllama(model="qwen2.5:3b").bind_tools(tools)
 
@@ -61,15 +61,21 @@ def tool_node(state: AgentState) -> AgentState:
                 generate_podcast(new_summaries)
                 result = f"All {new_total} summaries collected. Podcast generated."
 
-        elif tool_call["name"] == "fetch_hn":
-            raw = fetch_hn.invoke(tool_call["args"])
+        elif tool_call["name"] == "fetch_feeds":
+            raw = fetch_feeds.invoke(tool_call["args"])
             new_articles = json.loads(raw)
             new_total = len(new_articles)
-            titles = "\n".join(f"{i+1}. {a['title']}" for i, a in enumerate(new_articles))
+            titles = "\n".join(f"{i+1}. [{a['feed']}] {a['title']}" for i, a in enumerate(new_articles))
+            print(f"\nSummarizing {new_total} articles...")
+            for article in new_articles:
+                s = summarize({"title": article["title"], "text": article["text"]})
+                s["title"] = article["title"]
+                new_summaries = new_summaries + [s]
+                print(f"  [{len(new_summaries)}/{new_total}] {article['title'][:60]}")
+            generate_podcast(new_summaries)
             result = (
-                f"Fetched {new_total} articles:\n{titles}\n\n"
-                f"You MUST now call summarize_article exactly {new_total} times. "
-                f"Do NOT call create_podcast until all {new_total} summaries are done."
+                f"Fetched and summarized {new_total} articles from {len(set(a['feed'] for a in new_articles))} feeds:\n{titles}\n\n"
+                f"All summaries collected and podcast generated."
             )
 
         else:
@@ -106,12 +112,16 @@ graph_builder.add_edge("tool", "llm")
 graph = graph_builder.compile()
 
 if __name__ == "__main__":
+    _config = load_feeds_config()
+    _feed_names = ", ".join(f["name"] for f in _config["feeds"])
+    _max_per = _config["max_articles_per_feed"]
+
     initial_state = {
         "messages": [
-            ("system", """You are an agent that creates tech news podcasts.
-Fetch articles, then call summarize_article once for each article.
-The podcast is generated automatically after all articles are summarized."""),
-            ("user", "Fetch 3 articles from Hacker News, summarize them, and generate a podcast.")
+            ("system", f"""You are an agent that creates tech news podcasts.
+Call fetch_feeds to fetch articles from: {_feed_names}.
+Summarization and podcast generation happen automatically — you only need to call fetch_feeds once."""),
+            ("user", f"Fetch up to {_max_per} articles per feed from: {_feed_names}, then generate a podcast.")
         ],
         "summaries": [],
         "articles": [],

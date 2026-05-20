@@ -1,0 +1,9 @@
+max_articles_per_feed: 3
+
+feeds:
+  - name: Hacker News
+    url: https://news.ycombinator.com/rss
+  - name: The Verge
+    url: https://www.theverge.com/rss/index.xml
+  - name: Ars Technica
+    url: http://feeds.arstechnica.com/arstechnica/index

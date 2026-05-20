@@ -28,7 +28,10 @@ def _parse_json(content: str) -> dict | None:
         return None
 
 def summarize(article: dict) -> dict:
-    prompt = f"""Summarize the article below. Reply ONLY with valid JSON, no other text.
+    prompt = f"""Summarize the article below using ONLY information explicitly stated in the provided text.
+Do NOT add facts, names, companies, or details from your training data.
+If the text does not mention something, do not include it.
+Reply ONLY with valid JSON, no other text.
 
 Return exactly this structure:
 {{"title": "<original title unchanged>", "summary": "<3-4 sentence summary in English>"}}

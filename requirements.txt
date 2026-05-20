@@ -8,3 +8,4 @@ lxml[html_clean]
 httpx
 soundfile
 kokoro-onnx
+pyyaml
